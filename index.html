@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Temple Run 3D</title>
+
+<!-- React -->
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+<!-- Babel -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Segoe UI,sans-serif;
+}
+
+body{
+    overflow:hidden;
+    background:#000;
+}
+
+/* LOGIN SCREEN */
+
+.loginScreen{
+    width:100vw;
+    height:100vh;
+    background:
+    linear-gradient(rgba(0,0,0,.7),rgba(0,0,0,.8)),
+    url('https://images.unsplash.com/photo-1518562180175-34a163b1a9a6?q=80&w=1600');
+    background-size:cover;
+    background-position:center;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+
+.loginCard{
+    width:350px;
+    padding:35px;
+    border-radius:25px;
+    background:rgba(255,255,255,.08);
+    backdrop-filter:blur(12px);
+    border:1px solid rgba(255,255,255,.2);
+    color:white;
+    text-align:center;
+    box-shadow:0 0 40px rgba(0,0,0,.5);
+}
+
+.loginCard h1{
+    font-size:42px;
+    margin-bottom:8px;
+    color:#ffcc00;
+}
+
+.loginCard p{
+    margin-bottom:20px;
+    opacity:.8;
+}
+
+.loginCard input{
+    width:100%;
+    padding:14px;
+    margin:10px 0;
+    border:none;
+    border-radius:12px;
+    background:rgba(255,255,255,.15);
+    color:white;
+    font-size:16px;
+}
+
+.loginCard input::placeholder{
+    color:#ddd;
+}
+
+.loginCard button{
+    width:100%;
+    margin-top:15px;
+    padding:14px;
+    border:none;
+    border-radius:14px;
+    background:linear-gradient(45deg,#ff9800,#ffcc00);
+    color:#111;
+    font-weight:bold;
+    font-size:18px;
+    cursor:pointer;
+}
+
+/* GAME */
+
+.gameWrapper{
+    width:100vw;
+    height:100vh;
+    overflow:hidden;
+    position:relative;
+    background:black;
+}
+
+canvas{
+    display:block;
+    width:100%;
+    height:100%;
+}
+
+/* UI */
+
+.ui{
+    position:absolute;
+    top:20px;
+    left:20px;
+    z-index:10;
+    color:white;
+}
+
+.score{
+    font-size:30px;
+    font-weight:bold;
+}
+
+.playerName{
+    font-size:18px;
+    opacity:.8;
+}
+
+.gameOver{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    width:340px;
+    background:rgba(0,0,0,.85);
+    padding:35px;
+    border-radius:25px;
+    text-align:center;
+    color:white;
+    backdrop-filter:blur(8px);
+    display:none;
+    z-index:100;
+}
+
+.gameOver h1{
+    font-size:45px;
+    color:#ff4444;
+}
+
+.gameOver h2{
+    margin-top:15px;
+}
+
+.gameOver button{
+    margin-top:25px;
+    width:100%;
+    padding:14px;
+    border:none;
+    border-radius:14px;
+    background:#ffcc00;
+    font-size:18px;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+/* MOBILE CONTROLS */
+
+.controls{
+    position:absolute;
+    bottom:25px;
+    width:100%;
+    display:flex;
+    justify-content:center;
+    gap:20px;
+    z-index:20;
+}
+
+.controls button{
+    width:75px;
+    height:75px;
+    border-radius:50%;
+    border:none;
+    background:rgba(255,255,255,.15);
+    color:white;
+    font-size:28px;
+    backdrop-filter:blur(10px);
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="root"></div>
+
+<script type="text/babel">
+
+const {useState,useRef,useEffect} = React;
+
+function App(){
+
+    const [loggedIn,setLoggedIn] = useState(false);
+    const [name,setName] = useState("");
+
+    if(!loggedIn){
+        return(
+            <div className="loginScreen">
+
+                <div className="loginCard">
+
+                    <h1>TEMPLE RUN</h1>
+
+                    <p>3D Jungle Escape Adventure</p>
+
+                    <input
+                        type="text"
+                        placeholder="Enter Player Name"
+                        value={name}
+                        onChange={(e)=>setName(e.target.value)}
+                    />
+
+                    <button
+                        onClick={()=>{
+                            if(name.trim()){
+                                localStorage.setItem("player",name);
+                                setLoggedIn(true);
+                            }
+                        }}
+                    >
+                        START GAME
+                    </button>
+
+                </div>
+
+            </div>
+        );
+    }
+
+    return <TempleRun playerName={name}/>;
+}
+
+function TempleRun({playerName}){
+
+    const canvasRef = useRef();
+
+    const [score,setScore] = useState(0);
+    const [gameOver,setGameOver] = useState(false);
+
+    const player = useRef({
+        lane:1,
+        y:0,
+        jump:false,
+        velocity:0
+    });
+
+    const obstacles = useRef([]);
+    const coins = useRef([]);
+
+    useEffect(()=>{
+
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext("2d");
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const W = canvas.width;
+        const H = canvas.height;
+
+        const lanes = [
+            W/2 - 180,
+            W/2,
+            W/2 + 180
+        ];
+
+        // SPAWN
+
+        const spawnObstacle = ()=>{
+            obstacles.current.push({
+                lane:Math.floor(Math.random()*3),
+                z:0,
+                size:40
+            });
+        };
+
+        const spawnCoin = ()=>{
+            coins.current.push({
+                lane:Math.floor(Math.random()*3),
+                z:0,
+                size:20
+            });
+        };
+
+        const obstacleInterval = setInterval(spawnObstacle,1200);
+        const coinInterval = setInterval(spawnCoin,700);
+
+        // DRAW ROAD
+
+        function drawRoad(){
+
+            const gradient = ctx.createLinearGradient(0,0,0,H);
+
+            gradient.addColorStop(0,"#222");
+            gradient.addColorStop(1,"#000");
+
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0,0,W,H);
+
+            // Perspective road
+
+            ctx.beginPath();
+
+            ctx.moveTo(W*0.15,H);
+            ctx.lineTo(W*0.4,H*0.35);
+
+            ctx.lineTo(W*0.6,H*0.35);
+            ctx.lineTo(W*0.85,H);
+
+            ctx.closePath();
+
+            ctx.fillStyle="#333";
+            ctx.fill();
+
+            // Lane lines
+
+            ctx.strokeStyle="rgba(255,255,255,.5)";
+            ctx.lineWidth=4;
+
+            for(let i=1;i<3;i++){
+
+                let x1 = W*0.15 + ((W*0.7)/3)*i;
+                let x2 = W*0.4 + ((W*0.2)/3)*i;
+
+                ctx.beginPath();
+                ctx.moveTo(x1,H);
+                ctx.lineTo(x2,H*0.35);
+                ctx.stroke();
+            }
+        }
+
+        // PLAYER
+
+        function drawPlayer(){
+
+            const laneX = lanes[player.current.lane];
+
+            let playerY = H - 180 + player.current.y;
+
+            // shadow
+            ctx.beginPath();
+            ctx.ellipse(laneX,playerY+70,40,15,0,0,Math.PI*2);
+            ctx.fillStyle="rgba(0,0,0,.4)";
+            ctx.fill();
+
+            // body
+            ctx.fillStyle="#ff9800";
+            ctx.fillRect(laneX-30,playerY-70,60,80);
+
+            // head
+            ctx.beginPath();
+            ctx.arc(laneX,playerY-95,28,0,Math.PI*2);
+            ctx.fillStyle="#ffd54f";
+            ctx.fill();
+
+            // eyes
+            ctx.fillStyle="#000";
+            ctx.beginPath();
+            ctx.arc(laneX-10,playerY-100,4,0,Math.PI*2);
+            ctx.arc(laneX+10,playerY-100,4,0,Math.PI*2);
+            ctx.fill();
+
+            // jump physics
+
+            if(player.current.jump){
+
+                player.current.y += player.current.velocity;
+                player.current.velocity += 0.7;
+
+                if(player.current.y >= 0){
+                    player.current.y = 0;
+                    player.current.jump = false;
+                }
+            }
+        }
+
+        // OBSTACLES
+
+        function drawObstacles(){
+
+            obstacles.current.forEach((o,index)=>{
+
+                o.z += 0.03;
+
+                const scale = o.z * 2.5;
+
+                const x = lanes[o.lane];
+                const y = H*0.35 + o.z*(H*0.65);
+
+                const size = 60 * scale;
+
+                ctx.fillStyle="#8B0000";
+
+                ctx.fillRect(
+                    x-size/2,
+                    y-size/2,
+                    size,
+                    size
+                );
+
+                // collision
+
+                if(
+                    y > H-220 &&
+                    y < H-120 &&
+                    player.current.lane === o.lane &&
+                    !player.current.jump
+                ){
+                    setGameOver(true);
+                }
+
+                if(y > H+100){
+                    obstacles.current.splice(index,1);
+                    setScore(s=>s+5);
+                }
+            });
+        }
+
+        // COINS
+
+        function drawCoins(){
+
+            coins.current.forEach((c,index)=>{
+
+                c.z += 0.035;
+
+                const scale = c.z * 2;
+
+                const x = lanes[c.lane];
+                const y = H*0.35 + c.z*(H*0.65);
+
+                const radius = 18 * scale;
+
+                ctx.beginPath();
+                ctx.arc(x,y,radius,0,Math.PI*2);
+
+                const gold = ctx.createRadialGradient(
+                    x,y,5,x,y,radius
+                );
+
+                gold.addColorStop(0,"#fff176");
+                gold.addColorStop(1,"#ffb300");
+
+                ctx.fillStyle=gold;
+                ctx.fill();
+
+                // collect
+
+                if(
+                    y > H-220 &&
+                    y < H-120 &&
+                    player.current.lane === c.lane
+                ){
+                    setScore(s=>s+10);
+                    coins.current.splice(index,1);
+                }
+
+                if(y > H+100){
+                    coins.current.splice(index,1);
+                }
+            });
+        }
+
+        // LOOP
+
+        function animate(){
+
+            if(gameOver) return;
+
+            ctx.clearRect(0,0,W,H);
+
+            drawRoad();
+            drawCoins();
+            drawObstacles();
+            drawPlayer();
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+        // CONTROLS
+
+        function keyHandler(e){
+
+            if(e.key==="ArrowLeft"){
+                player.current.lane =
+                Math.max(0,player.current.lane-1);
+            }
+
+            if(e.key==="ArrowRight"){
+                player.current.lane =
+                Math.min(2,player.current.lane+1);
+            }
+
+            if(e.key==="ArrowUp") jump();
+        }
+
+        window.addEventListener("keydown",keyHandler);
+
+        return ()=>{
+            window.removeEventListener("keydown",keyHandler);
+            clearInterval(obstacleInterval);
+            clearInterval(coinInterval);
+        };
+
+    },[gameOver]);
+
+    function jump(){
+
+        if(!player.current.jump){
+
+            player.current.jump = true;
+            player.current.velocity = -16;
+        }
+    }
+
+    function restart(){
+        location.reload();
+    }
+
+    return(
+
+        <div className="gameWrapper">
+
+            <div className="ui">
+
+                <div className="score">
+                    SCORE : {score}
+                </div>
+
+                <div className="playerName">
+                    PLAYER : {playerName}
+                </div>
+
+            </div>
+
+            <canvas ref={canvasRef}></canvas>
+
+            <div className="controls">
+
+                <button
+                    onClick={()=>{
+                        player.current.lane =
+                        Math.max(0,player.current.lane-1);
+                    }}
+                >
+                    ◀
+                </button>
+
+                <button onClick={jump}>
+                    ▲
+                </button>
+
+                <button
+                    onClick={()=>{
+                        player.current.lane =
+                        Math.min(2,player.current.lane+1);
+                    }}
+                >
+                    ▶
+                </button>
+
+            </div>
+
+            <div
+                className="gameOver"
+                style={{
+                    display:gameOver ? "block":"none"
+                }}
+            >
+
+                <h1>GAME OVER</h1>
+
+                <h2>Score : {score}</h2>
+
+                <button onClick={restart}>
+                    PLAY AGAIN
+                </button>
+
+            </div>
+
+        </div>
+    );
+}
+
+ReactDOM.createRoot(
+    document.getElementById("root")
+).render(<App />);
+
+</script>
+
+</body>
+</html>
